@@ -12,6 +12,11 @@ public class ReintentoPublicador {
 
 	public static final String HEADER_RETRY_COUNT = "x-retry-count";
 
+	// Mismo valor que KafkaNames.RETRY_BACKOFF_MS en ms-barriodigital-kafkaconsumer: sin esta
+	// espera, el reintento se reencola y redelivera casi instantáneamente (confirmado en prueba
+	// local), lo que no demuestra una política de reintentos real.
+	private static final long RETRY_BACKOFF_MS = 2000L;
+
 	private final RabbitTemplate rabbitTemplate;
 
 	public ReintentoPublicador(RabbitTemplate rabbitTemplate) {
@@ -19,11 +24,20 @@ public class ReintentoPublicador {
 	}
 
 	public void reintentar(String nombreCola, String mensajeJson, int siguienteIntento) {
+		esperarBackoff();
 		rabbitTemplate.convertAndSend("", nombreCola, mensajeJson,
 				mensaje -> {
 					mensaje.getMessageProperties().setHeader(HEADER_RETRY_COUNT, siguienteIntento);
 					return mensaje;
 				});
+	}
+
+	private void esperarBackoff() {
+		try {
+			Thread.sleep(RETRY_BACKOFF_MS);
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 }
